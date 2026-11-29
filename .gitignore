@@ -3,3 +3,13 @@
 
 *.zip
 *.parquet
+*.joblib
+
+/.venv/
+/data/
+/outputs/
+/customer_intelligence_outputs/
+/customer_intelligence_release/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
