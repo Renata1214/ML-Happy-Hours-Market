@@ -97,7 +97,7 @@ These alternatives remain experimental comparisons rather than selected models.
 
 The original global ML model is the strongest offline experimental model based on overall WAPE.
 
-The current Dagster forecasting implementation uses `weekday_average_4` as its operational baseline. The global ML model has not yet been integrated into Dagster.
+The Dagster forecasting implementation uses global ML predictions where sufficient history is available, with `weekday_average_4` as a fallback when the ML prediction is unavailable. The offline experiments and the Dagster production pipeline are separate execution workflows.
 
 The offline evaluation ends on 31 August 2026. Therefore, its final one-day-ahead forecast date is 1 September 2026; these results should not be interpreted as live forecasts.
 
@@ -113,7 +113,7 @@ The tested environment used Python 3.13.13 with the package versions specified i
 
 ### 2. Configure the data directory
 
-By default, scripts look for input data in `~/Downloads`.
+The default input location for the all-25 panel builder and core evaluators is `~/Downloads`. Some later exploratory scripts, including baseline tuning, tuned comparison, STL and SARIMA, currently use a hard-coded panel path under `~/Downloads`.
 
 To use another directory, set:
 
@@ -121,7 +121,7 @@ To use another directory, set:
 
 The source dataset should be available in that directory.
 
-Alternatively, configure the source and panel paths explicitly:
+The following variables are supported by the all-25 panel builder and core Global ML, normalized, Poisson and hybrid evaluators. `HHM_SOURCE_FILE` is used by the panel builder; `HHM_PANEL_FILE` is used by the panel builder and evaluators. These variables are not yet supported by every exploratory script. For scripts with hard-coded paths, place the panel in `~/Downloads` or update the path in the script before running it.
 
     export HHM_SOURCE_FILE="/path/to/pickup_point_orders_2024-01_2026-08.parquet"
     export HHM_PANEL_FILE="/path/to/hhm_daily_forecasting_panel_all25.parquet"

@@ -95,7 +95,7 @@ SARIMA was evaluated using the same uninterrupted-history approach.
 | Weekday average (4) | 18.38% |
 | SARIMA | 19.55% |
 
-SARIMA improved on seasonal naive but did not outperform weekday average (4) in any of the eight evaluation windows. It was not selected.
+SARIMA improved on seasonal naive and outperformed weekday average (4) in one of the eight evaluation windows. However, its overall WAPE remained higher than the baseline (19.55% versus 18.38%), so it was not selected.
 
 These experiments demonstrate that more complex statistical time-series models do not necessarily improve forecasting performance on this dataset.
 
@@ -137,7 +137,7 @@ On the common evaluation sample of 109,352 rows:
 
 The category global ML model outperformed the weekday-average baseline across all eight evaluation windows and all eight categories. It achieved lower WAPE on 173 of the 192 pickup-point/category series.
 
-The fallback hybrid achieved 27.01% WAPE on the common rows and produced 24 additional baseline fallback forecasts where ML predictions were unavailable.
+The fallback hybrid achieved the same 27.01% WAPE as category global ML on the 109,352-row common evaluation sample. It also produced 24 additional forecasts by using the weekday-average baseline where ML predictions were unavailable. These 24 rows are excluded from the common-sample WAPE comparison; they extend forecast coverage rather than demonstrate an accuracy improvement.
 
 These results support category-level forecasting as a useful extension. However, the forecasts cover only eight core categories, and independently modelled category and pickup-point totals do not necessarily reconcile.
 
@@ -166,7 +166,208 @@ The historical Dagster forecast snapshot evaluated for 1 September 2026 uses inf
 - Independently modelled pickup-point and category totals do not necessarily reconcile.
 - The source data ends on 31 August 2026, so forecasts based on this dataset are historical.
 
-## 10. Reproducibility
+## 10. Pickup-point reliability and heterogeneity
+
+Network-level accuracy hides meaningful differences between pickup points. We therefore assessed the original global ML predictions separately for each location, combining forecast accuracy and forecast coverage.
+
+### Reliability classification
+
+The classification uses the following analytical thresholds:
+
+- **Data / model risk:** global ML WAPE >= 30% or forecast coverage < 95%.
+- **Monitor:** global ML WAPE >= 19% among points not already classified as data / model risk.
+- **Reliable:** all remaining evaluable points.
+
+These are project-specific monitoring thresholds, not universal industry standards. The classification covers 24 evaluable pickup points. One of the 25 panel locations had no eligible forecasts in this backtest and is therefore not classified.
+
+| Reliability group | Pickup points | Forecasts | Mean point WAPE | Median point WAPE | Mean coverage |
+|---|---:|---:|---:|---:|---:|
+| Reliable | 12 | 8,739 | 16.95% | 16.82% | 99.91% |
+| Monitor | 8 | 3,702 | 21.81% | 21.34% | 98.18% |
+| Data / model risk | 4 | 1,227 | 61.83% | 24.20% | 90.49% |
+
+### Equal-weighted and sales-weighted performance
+
+Mean point-level WAPE gives each pickup point equal weight. Pooled WAPE instead aggregates absolute errors and actual quantities across all forecasts in a group:
+
+| Reliability group | Actual quantity | Mean point WAPE | Pooled WAPE | Pooled bias |
+|---|---:|---:|---:|---:|
+| Reliable | 9,243,038 | 16.95% | 16.89% | -1.44% |
+| Monitor | 2,437,504 | 21.81% | 20.99% | +0.78% |
+| Data / model risk | 829,723 | 61.83% | 19.11% | -0.80% |
+
+The difference between mean point-level and pooled WAPE is particularly large for the data / model risk group. Its mean point-level WAPE is 61.83%, while its pooled WAPE is 19.11%. This reflects substantial variation between locations and the influence of one extreme low-volume outlier. The pooled result must not be interpreted as evidence that every location in this group is reliable.
+
+### Consistency across pickup points and evaluation windows
+
+To assess whether the global ML advantage is consistent across locations and
+time periods, we compared global ML and weekday average (4) separately for
+each pickup-point/evaluation-window combination. We retained comparisons
+with at least 95% forecast coverage and valid WAPE values for both methods.
+This produced 154 valid comparisons.
+
+| Outcome | Comparisons | Share |
+|---|---:|---:|
+| Global ML lower WAPE | 106 | 68.83% |
+| Weekday average (4) lower WAPE | 47 | 30.52% |
+| Effectively tied | 1 | 0.65% |
+
+The comparison therefore favours global ML in approximately 69% of valid
+pickup-point/window combinations. This complements the pooled network-level
+WAPE result: the model advantage is not explained only by a small number of
+high-volume pickup points.
+
+The advantage is not uniform across time. Global ML won more comparisons in
+seven of the eight evaluation windows. The exception was December 2024–
+February 2025, when weekday average (4) won 16 comparisons, global ML won
+two, and one was effectively tied.
+
+The median WAPE improvement (weekday baseline WAPE minus global ML WAPE)
+was positive in seven of the eight windows, but negative in December 2024–
+February 2025 (-0.82 percentage points). A few extreme location-level errors
+also affect the mean improvement, so the median and win counts provide useful
+complementary summaries.
+
+Performance consistency also varies by location. Among points with eight
+valid windows, global ML won seven at `f8aa98ac894848ac`,
+`18a21561ec87a9b3`, and `78a2806cc9346b6e`. In contrast, it won none of
+the eight valid comparisons at `b73fc63876e68b0b`. Several other points
+have only one to three valid windows, so their apparent win rates should
+not be interpreted as stable evidence.
+
+The 95% coverage threshold is a project-specific comparison filter, not a
+general statistical standard. It excludes poorly covered point/window
+combinations from this consistency analysis; it does not change the original
+network-level model comparison or the reliability classification above.
+
+### Exceptional pickup point
+
+Pickup point `b73fc63876e68b0b` has 394 forecasts, 4,610 actual units, 182.43% WAPE, and +148.26% bias. Its observed source-data coverage is unusually sparse and deteriorates over time, with a particularly pronounced weekend gap.
+
+The source extract contains order dates and product-level quantities, but no opening-hours, closure, or explicit zero-sales records. Consequently, missing dates cannot be distinguished reliably between closure, no recorded orders, and incomplete source data. The location should be treated as a data-quality and model-risk case rather than silently interpreted as zero demand or excluded from the network.
+
+The outlier accounts for 2.88% of forecasts, 0.04% of actual quantity, and 0.38% of total absolute forecast error. Network WAPE is 17.84% across all evaluated points and 17.78% when this location is excluded. Thus, the outlier is operationally important locally but has little effect on the aggregate network metric.
+
+### Operational interpretation
+
+- Retain the global ML model as the network-wide forecasting approach; it remains stronger than the weekday-average baseline in the fair common-row comparison.
+- Monitor pickup points individually rather than relying only on a network-wide score.
+- Review low-coverage locations before interpreting their measured accuracy as representative.
+- Investigate the exceptional location's operating schedule and source-data completeness with the business or data owner before changing its forecasting method.
+- Do not apply a network-wide fallback solely to address this one location. Any location-specific fallback should be evaluated on a later, untouched period before production adoption.
+
+These reliability results use the original global ML prediction sample of 13,668 forecasts. They should be kept distinct from the separate 11,299-row common-sample comparison used for baseline tuning.
+
+
+## 11. Promotion impact and product ordering
+
+### 11.1 Hot-deal impact: data availability and limitations
+
+The business question asks whether hot deals lift sales. The available order-line extract
+contains transaction date, pickup point, SKU, EAN, quantity ordered, recorded `new_price`,
+and `n_orders`. It does not contain an explicit promotion flag, regular/reference price,
+discount amount, or promotion campaign identifier.
+
+The clean product reference contains 63,998 unique EANs and product/category attributes,
+including product concept, category, bio status, and unit information. It contains no
+price, discount, promotion, or deal fields.
+
+A descriptive price audit found:
+
+- 4,768,673 order lines across 25 pickup points, from 2024-01-02 to 2026-08-31.
+- 130,037 of 1,304,334 SKU–EAN pairs (approximately 9.97%) had more than one
+  recorded price.
+- At EAN–pickup-point level, 240,892 of 574,843 pairs (41.91%) had more than one
+  observed price.
+- Across consecutive *observed records* for an EAN–pickup-point pair, there were
+  789,239 price decreases, 797,978 increases, and 2,308,262 unchanged prices.
+  The average relative decrease among decreases was 13.56%.
+- There were 239 zero-price lines (0.005% of all lines), covering 35 EANs and
+  1,462 ordered units.
+
+These figures demonstrate price variation, not promotion activity. Consecutive observed
+records may be separated by multiple calendar days. A change in recorded price may
+reflect a regular price change, product/pack variation, data quality issue, or a genuine
+discount. The available data does not distinguish these explanations.
+
+The separate product-snapshot extract provides additional descriptive evidence.
+It contains 2,977,828 SKU-day rows covering 63,997 EANs and 240 branches. It records
+old and new prices, units sold, and starting-of-day stock. All 63,997 snapshot EANs
+matched the cleaned product reference, although 2,733 products had imputed categories
+and 726 had category conflicts. These quality flags should be retained in any
+category-level interpretation.
+
+A within-product, within-branch comparison was used to reduce the confounding effect
+of comparing inherently different products. Of 224,994 observed product–branch pairs,
+144,496 had multiple observation days, and 57,559 pairs (25.6% of all pairs) showed
+more than one discount level. For each comparable pair, observed days were divided into higher-discount
+and lower-or-equal-discount groups using that pair's median discount level.
+We calculated the difference between the groups' mean daily sell-through
+(higher-discount minus lower/equal-discount) separately for each pair.
+This produced 66,210 comparable pairs. Across
+these pairs, the mean difference was +0.88 percentage points, but the median
+difference was 0.00 points. The interquartile range was -8.37 to +11.67 points.
+
+Requiring at least two observed days in each discount group reduced the sample to
+39,133 pairs. The mean difference fell to +0.58 percentage points, the median
+remained 0.00 points, and the interquartile range was -9.12 to +10.20 points.
+In this stricter sample, 17,619 pairs had higher sell-through on higher-discount
+days, 16,348 had lower sell-through, and 5,166 were tied.
+
+These comparisons give each product–branch pair equal weight, but they remain
+observational. Discount decisions may coincide with product ageing, expiry, stock
+replenishment, demand changes, or timing. Sell-through is also a proxy based on
+recorded starting stock and units sold, not a directly observed customer conversion
+rate.
+
+**Conclusion:** the available data show a small positive average association between
+deeper discounts and sell-through within product–branch pairs, but no consistent
+improvement across pairs. The median difference is zero, and the middle half of
+pair-level differences spans both substantial negative and positive values. The
+analysis therefore does not establish that hot deals cause additional sales or
+identify a reliable promotion uplift.
+
+To evaluate this question in a future analysis, collect a promotion identifier and
+mechanics, the regular/reference price, discounted price, promotion start/end dates,
+eligible products and pickup points, and stock/availability information. A controlled
+or carefully matched comparison should account for product, pickup point, weekday,
+seasonality, and availability.
+
+### 11.2 Product ordering and conversion
+
+The available data consists of completed order lines. It does not record product
+impressions, displayed position, product views, clicks, add-to-cart events, checkout
+events, or the sorting/ranking algorithm shown to each user.
+
+Consequently, conversion rates cannot be calculated, and alphabetical ordering cannot
+be compared empirically with popularity-based, category-based, or personalised ranking.
+Ordered quantity is a measure of realised sales, not a conversion rate: the denominator
+of users or product exposures is unavailable.
+
+**Conclusion:** the current data cannot establish whether a different product ordering
+would improve conversion or sales. This is a telemetry limitation, not evidence that
+alphabetical ordering is effective or ineffective.
+
+A future product-ranking experiment should log, at minimum, anonymised session/user
+identifier, timestamp, product identifier, displayed position, ranking strategy or
+experiment variant, impression, click, add-to-cart, purchase, and available stock.
+An A/B test can then compare click-through rate, add-to-cart rate, purchase conversion,
+revenue, and unsold-product outcomes, with consistent exposure and availability
+definitions.
+
+### 11.3 Implications for the WS3 deliverable
+
+The current WS3 evidence supports daily sales forecasting at pickup-point and category
+granularity, comparison of forecast reliability across pickup points, and operational
+recommendations based on forecast coverage and error.
+
+The hot-deal and product-ordering questions should be reported as **not answerable
+with the supplied data**. They should not be answered using unverified price changes
+or order quantities as substitutes for promotion assignment or customer exposure.
+The recommended next step is to request the missing promotion and app-interaction
+telemetry from the business/data owner.
+
+## 12. Reproducibility
 
 The main experiment scripts are in `exploration/`.
 
@@ -185,12 +386,27 @@ Install dependencies with:
 
     python -m pip install -r requirements-ws3.txt
 
-Build the all-25 panel with:
+Build the all-25 daily forecasting panel:
 
     python exploration/build_daily_forecasting_panel_all25.py
 
-Run the prediction interval experiment with:
+Run the tuned weekday-baseline experiment:
+
+    python exploration/tune_weekday_baseline_all25.py
+
+Compare the tuned baselines against Global ML on the common evaluation sample:
+
+    python exploration/compare_tuned_baselines_vs_ml_all25.py
+
+Run the independent statistical benchmarks:
+
+    python exploration/evaluate_stl_forecasting_all25.py
+    python exploration/evaluate_sarima_forecasting_all25.py
+
+Run the prediction-interval experiment after generating the comparison predictions:
 
     python exploration/evaluate_prediction_intervals_all25.py
 
-The input dataset and panel paths can be configured using the environment variables documented in `readme.md`.
+The tuning, comparison, STL and SARIMA scripts produce their outputs under `results/`. The prediction-interval experiment uses the Global ML predictions from the comparison output.
+
+Path configuration is described in `readme.md`. The all-25 panel builder and core Global ML, normalized, Poisson and hybrid evaluators support the documented environment variables. The tuning, comparison, STL and SARIMA scripts still use hard-coded paths under `~/Downloads` for the all-25 panel.
