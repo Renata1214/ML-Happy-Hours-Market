@@ -367,22 +367,106 @@ or order quantities as substitutes for promotion assignment or customer exposure
 The recommended next step is to request the missing promotion and app-interaction
 telemetry from the business/data owner.
 
-## 12. Reproducibility
+## 12. Product-level forecasting feasibility
 
-The main experiment scripts are in `exploration/`.
+We investigated whether daily forecasting could be extended from pickup-point
+and category totals to individual products. The source data contains both SKU
+and EAN identifiers, but product-level observations are highly intermittent.
 
-Important scripts include:
-- `build_daily_forecasting_panel_all25.py`
-- `evaluate_global_ml_forecasting_all25.py`
-- `tune_weekday_baseline_all25.py`
-- `compare_tuned_baselines_vs_ml_all25.py`
-- `evaluate_stl_forecasting_all25.py`
-- `evaluate_sarima_forecasting_all25.py`
-- `evaluate_prediction_intervals_all25.py`
+### SKU-level activity
 
-The corresponding experiment outputs are stored under `results/`.
+Across the 24 pickup points and the period 1 June 2024 to 31 August 2026,
+the data contains 1,126,202 distinct SKU identifiers and 2,983,600
+pickup-point/SKU series.
 
-Install dependencies with:
+- Median activity was only 1 day per pickup-point/SKU series.
+- 4,451 series had at least 28 active days.
+- Only 319 had at least 60 active days.
+
+This makes broad SKU-level forecasting impractical with the available
+observations.
+
+### EAN-level activity and persistence
+
+EAN provides a more consolidated product identifier in this dataset:
+54,032 distinct EANs form 524,740 pickup-point/EAN series.
+
+- Median activity was 2 days per pickup-point/EAN series.
+- 32,769 series had at least 28 active days.
+- 9,612 had at least 60 active days.
+
+EANs can map to multiple SKU identifiers, so SKU and EAN should not be treated
+as interchangeable.
+
+We also checked whether recurring EANs persisted into a later period. Of the
+16,127 pickup-point/EAN series with at least 28 active days between June 2024
+and November 2025, 12,463 (77.3%) appeared at least once between December
+2025 and August 2026. A total of 5,226 had at least 28 active days in that
+later period.
+
+This indicates that a subset of products recurs over time, but it does not
+establish forecasting accuracy.
+
+### Business and data implications
+
+The source records ordered products, not the complete daily assortment or
+product availability at each pickup point. A missing product observation
+could therefore mean that the product was not offered or available, rather
+than that it was available and received zero orders.
+
+Without assortment and availability records, we cannot construct reliable
+daily zero-demand targets or fairly evaluate product-level demand forecasts.
+The persistence analysis is a feasibility check, not an EAN-level model
+benchmark.
+
+**Conclusion:** retain pickup-point forecasts as the primary output and
+category forecasts as the more detailed operational breakdown. Do not add
+SKU/EAN forecasts to the dashboard based on the current data alone. Revisit
+product-level forecasting if daily assortment and availability data become
+available.
+
+## 13. Model improvement experiments
+
+### Hyperparameter tuning
+
+We evaluated eight Global ML configurations using September 2024 to
+February 2026 for validation and March to August 2026 as a holdout period.
+The selected configuration used a lower learning rate (0.03) and 250
+iterations.
+
+On the holdout, WAPE improved only marginally from 16.15% with the original
+configuration to 16.13% with the selected configuration. The weekday-average
+baseline achieved 17.46%. Given the negligible improvement, we retained the
+original model parameters for the production pipeline.
+
+### Feature ablation
+
+Removing recent-demand features increased validation WAPE from 18.70% to
+20.03%, the largest deterioration among the tested feature groups. Removing
+same-weekday history increased WAPE to 18.91%. Removing pickup-point identity
+or observation-gap features had little effect, while removing calendar
+features slightly improved pooled WAPE.
+
+These results suggest that recent demand history is the most useful feature
+group, with same-weekday history providing additional value. This experiment
+uses the same validation period as hyperparameter selection, so the findings
+are exploratory rather than an independent final test.
+
+### Robust Global ML
+
+A separate robust-model experiment achieved 17.81% WAPE across 13,668
+forecasts, compared with 18.60% for the weekday-average baseline and 21.85%
+for seasonal naive. This is a separate model variant and does not replace
+the original production-model result reported earlier.
+
+## 14. Reproducibility
+
+The main experiment scripts are in `exploration/`, and their outputs are
+stored under `results/`. Run commands from the repository root.
+
+### Environment and data
+
+Install dependencies:
 
     python -m pip install -r requirements-ws3.txt
 
@@ -390,12 +474,20 @@ Build the all-25 daily forecasting panel:
 
     python exploration/build_daily_forecasting_panel_all25.py
 
-Run the tuned weekday-baseline experiment:
+Path configuration is described in `readme.md`. The panel builder and core
+Global ML, normalized, Poisson and hybrid evaluators support the documented
+environment variables. Several later exploratory scripts still use
+hard-coded paths under `~/Downloads`.
+
+### Core forecasting comparisons
+
+Run the original Global ML evaluation:
+
+    python exploration/evaluate_global_ml_forecasting_all25.py
+
+Run the tuned weekday-baseline experiment and compare it with Global ML:
 
     python exploration/tune_weekday_baseline_all25.py
-
-Compare the tuned baselines against Global ML on the common evaluation sample:
-
     python exploration/compare_tuned_baselines_vs_ml_all25.py
 
 Run the independent statistical benchmarks:
@@ -403,10 +495,51 @@ Run the independent statistical benchmarks:
     python exploration/evaluate_stl_forecasting_all25.py
     python exploration/evaluate_sarima_forecasting_all25.py
 
-Run the prediction-interval experiment after generating the comparison predictions:
+Run the prediction-interval experiment after generating the comparison
+predictions:
 
     python exploration/evaluate_prediction_intervals_all25.py
 
-The tuning, comparison, STL and SARIMA scripts produce their outputs under `results/`. The prediction-interval experiment uses the Global ML predictions from the comparison output.
+### Additional model experiments
 
-Path configuration is described in `readme.md`. The all-25 panel builder and core Global ML, normalized, Poisson and hybrid evaluators support the documented environment variables. The tuning, comparison, STL and SARIMA scripts still use hard-coded paths under `~/Downloads` for the all-25 panel.
+Hyperparameter tuning:
+
+    python exploration/tune_global_ml_hyperparameters_all25.py
+
+Outputs: `results/hyperparameter_tuning_all25/`.
+
+Feature ablation:
+
+    python exploration/ablate_global_ml_features_all25.py
+
+Outputs: `results/feature_ablation_all25/`.
+
+Robust Global ML evaluation:
+
+    python exploration/evaluate_robust_global_ml_forecasting_all25.py
+
+Outputs: `results/robust_all25/`. This evaluates a separate robust model
+variant; it is not the same as the report's calculation of network WAPE
+after excluding the exceptional pickup point.
+
+### Pickup-point diagnostic
+
+The focused diagnostic for the exceptional pickup point can be run with:
+
+    python exploration/diagnose_b73_february.py
+
+It prints training-period and February comparisons for the exceptional
+location and a comparison location. It does not write a dedicated results
+file.
+
+### Reproducibility limitations
+
+The demand-segmentation analysis and the network-level outlier-exclusion
+sensitivity calculation are reported as exploratory analyses, but are not
+currently packaged as standalone reproduction scripts. Their reported
+findings should therefore be treated as documented analytical results,
+not as outputs that can be regenerated by running one command.
+
+The product-level SKU/EAN work is a data-feasibility audit, not a trained
+forecasting benchmark. Its counts and persistence analysis are documented
+in Section 12; product availability data is not present in the source.

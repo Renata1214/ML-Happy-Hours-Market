@@ -160,12 +160,13 @@ The hybrid experiment also writes `hybrid_selection_log.csv`, documenting which 
 
 - The target measures ordered quantities, not confirmed fulfilled sales.
 - Missing dates are not automatically equivalent to zero demand.
+- Product-level activity is highly intermittent, and product availability is not recorded; reliable daily SKU/EAN demand targets cannot currently be constructed.
 - Forecast coverage is below 100% because some observations lack sufficient history.
 - Results are historical offline evaluations, not evidence of current live forecasting performance.
 - Dagster uses a hybrid forecasting approach: global ML predictions where available, with the weekday-average baseline as a fallback.
 
 ## Detailed experimental results
 
-For the complete WS3 evaluation, including baseline tuning, fair ML comparisons, STL and SARIMA benchmarks, prediction uncertainty, category forecasting, limitations, and reproducibility details, see:
+For the complete WS3 evaluation, including baseline tuning, fair ML comparisons, STL and SARIMA benchmarks, prediction uncertainty, category forecasting, product-level feasibility, limitations, and reproducibility details, see:
 
 - [WS3 Experimental Results](WS3_RESULTS.md)
