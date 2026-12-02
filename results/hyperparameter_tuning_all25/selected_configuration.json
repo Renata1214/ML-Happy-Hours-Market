@@ -1,0 +1,13 @@
+{
+  "configuration": "lower_learning_rate",
+  "parameters": {
+    "learning_rate": 0.03,
+    "max_iter": 250,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 20,
+    "l2_regularization": 2.0
+  },
+  "selection_metric": "pooled validation WAPE",
+  "validation_end": "2026-02-28",
+  "holdout_start": "2026-03-01"
+}
