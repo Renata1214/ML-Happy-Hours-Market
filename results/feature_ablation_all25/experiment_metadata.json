@@ -1,0 +1,49 @@
+{
+  "validation_start": "2024-09-01",
+  "validation_end": "2026-02-28",
+  "training_strategy": "Expanding window; retrained monthly",
+  "forecast_horizon": "One day ahead",
+  "model": "HistGradientBoostingRegressor",
+  "model_parameters": {
+    "learning_rate": 0.05,
+    "max_iter": 150,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 20,
+    "l2_regularization": 2.0
+  },
+  "feature_groups_removed": {
+    "same_weekday_history": [
+      "same_weekday_lag_1",
+      "same_weekday_lag_2",
+      "same_weekday_lag_3",
+      "same_weekday_lag_4",
+      "same_weekday_mean_4",
+      "same_weekday_std_4"
+    ],
+    "recent_demand": [
+      "lag_1_observed",
+      "lag_7_observed",
+      "recent_mean_7",
+      "recent_mean_28",
+      "recent_std_28",
+      "recent_trend"
+    ],
+    "calendar": [
+      "weekday",
+      "weekday_sin",
+      "weekday_cos",
+      "month_sin",
+      "month_cos",
+      "day_of_year_sin",
+      "day_of_year_cos",
+      "is_weekend"
+    ],
+    "pickup_point_identity": [
+      "pickup_point"
+    ],
+    "observation_gap": [
+      "days_since_last_observation"
+    ]
+  },
+  "note": "Exploratory feature ablation. March-August 2026 was previously inspected during hyperparameter tuning and is not treated as an untouched holdout."
+}
