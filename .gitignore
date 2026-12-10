@@ -1,5 +1,7 @@
 ./venv/
+.venv/
 /ProjectData-20261020
 
 *.zip
 *.parquet
+*.csv
